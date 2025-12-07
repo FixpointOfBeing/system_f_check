@@ -1,0 +1,8 @@
+#V2
+forall X. forall Y. \\f: X -> Y => \\x : X => f x
+(forall X. forall Y. \\f: X -> Y => \\x : X => f x) [Nat]
+forall X. forall Y. \\f: X -> Y => \\x : X => f x
+(forall X. forall Y. \\f: X -> Y => \\x : X => f x) [Nat]
+(forall X. (forall Y. \\f: X -> Y => \\x : X => f x) [Bool]) [Nat]
+def p = (*Nat, {a = 5, f = \\x : Nat => succ x} *) as Some X. {a : X, f : X -> Nat}
+let (* X, x *) = p in x.f x.a

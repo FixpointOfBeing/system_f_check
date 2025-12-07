@@ -1,0 +1,11 @@
+[package]
+name = "system_f_check"
+version = "0.1.0"
+edition = "2024"
+
+[build-dependencies]
+lalrpop = "0.22.2"
+
+[dependencies]
+lalrpop-util = { version = "0.22.2", features = ["lexer"] }
+rustyline = "17.0.2"

@@ -1,0 +1,130 @@
+use std::collections::{HashSet, BTreeMap};
+use crate::ast::{Expr, Type, Command};
+
+grammar;
+
+match {
+    r"\s*" => { },
+    _
+}
+
+pub Command: Command = {
+    "type" <uid:UIdent> "=" <ty:Type> => Command::TypeAlias(uid, ty),
+    "def" <id:Ident> "=" <e:Expr> => Command::ExprAlias(id, e),
+    <e:Expr> => Command::Eval(e),
+}
+Expr: Expr = {
+    PackUnpack,
+};
+
+PackUnpack: Expr = {
+    "(*" <t1:Type> "," <e:Expr>  "*)" "as" <t2:Type> => Expr::Pack(t1, Box::new(e), t2),
+    "let" "(*" <id1:UIdent> "," <id2:Ident> "*)" "=" <e1:Expr> "in"  <e2:Expr> =>
+        Expr::Unpack(id1, id2, Box::new(e1), Box::new(e2)),
+    Lambda,
+};
+
+Lambda: Expr = {
+    r"[\\]" <var:Ident> ":" <ty:Type> "=>" <body:Lambda> => Expr::Abs(var, ty, Box::new(body)),
+    "let" <var:Ident> "=" <value:Lambda> "in" <body:Lambda> =>
+        Expr::Let(var, Box::new(value), Box::new(body)),
+    "if" <cond:Unary> "then" <then_:Lambda> "else" <else_:Lambda> =>
+        Expr::If(Box::new(cond), Box::new(then_), Box::new(else_)),
+    TyAbs,
+};
+
+TyAbs: Expr = {
+    "forall" <uid:UIdent> "." <body:Expr> => Expr::TyAbs(uid, Box::new(body)),
+    TyApp,
+};
+
+TyApp: Expr = {
+    <e:TyApp> "[" <t:Type> "]" => Expr::TyApp(Box::new(e), t),
+    Ascribe,
+};
+
+Ascribe: Expr = {
+    <e:Unary> "as" <t:Type> => Expr::Ascribe(Box::new(e), t),
+    Unary,
+};
+
+Unary: Expr = {
+    "zero?" <e:Unary> => Expr::IsZero(Box::new(e)),
+    "succ" <e:Unary> => Expr::Succ(Box::new(e)),
+    Application,
+};
+
+Application: Expr = {
+    <f:Application> <arg:Atom> => Expr::App(Box::new(f), Box::new(arg)),
+    Atom,
+};
+
+Atom: Expr = {
+    <n:Num> => Expr::Nat(n),
+    "true" => Expr::Bool(true),
+    "false" => Expr::Bool(false),
+    <id:Ident> => Expr::Var(id),
+    "(" <e:Expr> ")" => e,
+    <e:Atom> "." <field:Ident> => Expr::Proj(Box::new(e), field),
+    "{" <fields:ExprFields> "}" => Expr::Record(fields),
+};
+
+ExprFields: BTreeMap<String, Expr> = {
+    <id:Ident> "=" <e:Expr> => {
+        let mut map = BTreeMap::new();
+        map.insert(id, e);
+        map
+    },
+    <id:Ident> "=" <e:Expr> "," <rest:ExprFields> => {
+        let mut map = rest;
+        map.insert(id, e);
+        map
+    }
+};
+
+Type: Type = {
+    <t:AtomType> "->" <u:Type> => Type::TyArrow(Box::new(t), Box::new(u)),
+    "All" <uid:UIdent> "." <t:Type> => Type::TyAll(uid, Box::new(t)),
+    "Some" <uid:UIdent> "." <t:Type> => Type::TySome(uid, Box::new(t)),
+    "{" <fields:TypeFields> "}" => Type::TyRecord(fields),
+    AtomType,
+};
+
+AtomType: Type = {
+    <uid:UIdent> => Type::TyVar(uid),
+    "(" <t:Type> ")" => t,
+    "Bool" => Type::TyBool,
+    "Nat" => Type::TyNat,
+};
+
+TypeFields: BTreeMap<String, Type> = {
+    <id:Ident> ":" <t:Type> => {
+        let mut map = BTreeMap::new();
+        map.insert(id, t);
+        map
+    },
+    <id:Ident> ":" <t:Type> "," <rest:TypeFields> => {
+        let mut map = rest;
+        map.insert(id, t);
+        map
+    }
+};
+Num: usize = <s:r"[0-9]+"> => s.parse().unwrap();
+
+UIdent: String = <s:r"[A-Z][a-zA-Z0-9]*"> => s.to_string();
+
+Ident: String = <s:r"[a-z_][a-zA-Z0-9_?!#$%^]*"> => {
+    let reserve_words: HashSet<String> = [
+        "true", "false", "if", "then", "else", "let", "in", "fst", "snd", "zero?", "pack",
+        "unpack", "forall", "as",
+    ]
+    .into_iter()
+    .map(|s| s.to_string())
+    .collect();
+    if reserve_words.contains(s) {
+        panic!("Reserved keyword: {}", s)
+    } else {
+        s.to_string()
+    }
+
+};
